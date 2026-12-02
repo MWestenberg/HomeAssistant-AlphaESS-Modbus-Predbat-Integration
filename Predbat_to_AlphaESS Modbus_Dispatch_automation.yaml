@@ -1,152 +1,242 @@
-alias: AlphaESS - Predbat Modbus integration
+alias: AlphaESS - Predbat Koppeling
 description: >-
-  Sends A AlphaESS Modbus Dispatch to AlphaESS registers
+  Stuurt AlphaESS Modbus helpers aan voor Charging, Exporting en Freeze
+  charging. Begrenst terugleveren bij negatieve exportprijzen.
 triggers:
   - trigger: state
     entity_id: predbat.status
+    id: status
+  - trigger: state
+    entity_id: predbat.best_export_limit
+    id: export_limit
+  - trigger: state
+    entity_id: sensor.predbat_export_rates
+    id: export_price
   - trigger: time_pattern
-    minutes: /30
+    minutes: /5
+    id: interval
 actions:
-  - choose:
-      - conditions:
-          - condition: state
-            entity_id: predbat.status
-            state: Charging
-        sequence:
-          - action: input_boolean.turn_off
-            target:
-              entity_id:
-                - input_boolean.alphaess_helper_force_charging
-                - input_boolean.alphaess_helper_force_discharging
-          - action: input_select.select_option
-            target:
-              entity_id: input_select.alphaess_helper_dispatch_mode
-            data:
-              option: State of Charge Control (2)
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_cutoff_soc
-            data:
-              value: 98
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_power
-            data:
-              value: -6
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_duration
-            data:
-              value: 60
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.alphaess_helper_dispatch
-      - conditions:
-          - condition: state
-            entity_id: predbat.status
-            state: Exporting
-        sequence:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.alphaess_helper_force_charging
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.alphaess_helper_force_discharging
-          - action: input_select.select_option
-            target:
-              entity_id: input_select.alphaess_helper_dispatch_mode
-            data:
-              option: State of Charge Control (2)
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_power
-            data:
-              value: 6
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_duration
-            data:
-              value: 60
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_discharging_cutoff_soc
-            data:
-              value: "{{ states('sensor.predbat_car_soc_min') | int(4) }}"
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.alphaess_helper_dispatch
-      - conditions:
-          - condition: state
-            entity_id: predbat.status
-            state: Freeze charging
-        sequence:
-          - action: input_boolean.turn_off
-            target:
-              entity_id:
-                - input_boolean.alphaess_helper_force_charging
-                - input_boolean.alphaess_helper_force_discharging
-                - input_boolean.alphaess_helper_dispatch
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_power
-            data:
-              value: 0
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_duration
-            data:
-              value: 0
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_discharging_cutoff_soc
-            data:
-              value: '{{ states(''sensor.alphaess_soc_battery'') | int }}'
-      - conditions:
-          - condition: state
-            entity_id: predbat.status
-            state:
-              - Demand
-              - Demand (Holiday)
-              - Hold charging
-              - No Charge
-              - Idle
-        sequence:
-          - action: input_boolean.turn_off
-            target:
-              entity_id:
-                - input_boolean.alphaess_helper_force_charging
-                - input_boolean.alphaess_helper_force_discharging
-                - input_boolean.alphaess_helper_dispatch
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_power
-            data:
-              value: 0
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_dispatch_duration
-            data:
-              value: 0
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.alphaess_helper_discharging_cutoff_soc
-            data:
-              value: 4
-    default:
-      - action: input_boolean.turn_off
-        target:
-          entity_id:
-            - input_boolean.alphaess_helper_force_charging
-            - input_boolean.alphaess_helper_force_discharging
-            - input_boolean.alphaess_helper_dispatch
+  - if:
+      - condition: template
+        value_template: >-
+          {{ states('predbat.status') not in ['unavailable', 'unknown', 'none']
+          }}
+    then:
       - action: input_number.set_value
         target:
-          entity_id: input_number.alphaess_helper_dispatch_power
+          entity_id: input_number.alphaess_helper_max_feed_to_grid
         data:
-          value: 0
-      - action: input_number.set_value
-        target:
-          entity_id: input_number.alphaess_helper_dispatch_duration
-        data:
-          value: 0
-mode: restart
+          value: |-
+            {% if states('sensor.predbat_export_rates') | float(0) < 0 %}
+              0
+            {% else %}
+              100
+            {% endif %}
+      - if:
+          - condition: template
+            value_template: '{{ trigger.id in [''status'', ''interval''] }}'
+        then:
+          - delay:
+              milliseconds: 500
+          - choose:
+              - conditions:
+                  - condition: state
+                    entity_id: predbat.status
+                    state: Charging
+                sequence:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id:
+                        - input_boolean.alphaess_helper_excess_export
+                        - input_boolean.alphaess_helper_force_charging
+                        - input_boolean.alphaess_helper_force_discharging
+                  - delay:
+                      milliseconds: 500
+                  - action: input_select.select_option
+                    target:
+                      entity_id: input_select.alphaess_helper_dispatch_mode
+                    data:
+                      option: State of Charge Control (2)
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_cutoff_soc
+                    data:
+                      value: >-
+                        {{ [states('input_number.predbat_charge_limit') |
+                        int(98), 98] | min }}
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_power
+                    data:
+                      value: -10
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_duration
+                    data:
+                      value: 60
+                  - delay:
+                      milliseconds: 500
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.alphaess_helper_dispatch
+              - conditions:
+                  - condition: state
+                    entity_id: predbat.status
+                    state: Exporting
+                sequence:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id:
+                        - input_boolean.alphaess_helper_force_charging
+                        - input_boolean.alphaess_helper_force_discharging
+                  - delay:
+                      milliseconds: 500
+                  - action: input_select.select_option
+                    target:
+                      entity_id: input_select.alphaess_helper_dispatch_mode
+                    data:
+                      option: State of Charge Control (2)
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id:
+                        - input_number.alphaess_helper_dispatch_cutoff_soc
+                        - input_number.alphaess_helper_discharging_cutoff_soc
+                    data:
+                      value: >-
+                        {{ [states('predbat.best_export_limit') | float(4) |
+                        int, 4] | max }}
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_power
+                    data:
+                      value: 10
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_duration
+                    data:
+                      value: 60
+                  - delay:
+                      milliseconds: 500
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id:
+                        - input_boolean.alphaess_helper_excess_export
+                        - input_boolean.alphaess_helper_dispatch
+              - conditions:
+                  - condition: state
+                    entity_id: predbat.status
+                    state:
+                      - Freeze charging
+                      - Hold charging
+                sequence:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id:
+                        - input_boolean.alphaess_helper_excess_export
+                        - input_boolean.alphaess_helper_force_charging
+                        - input_boolean.alphaess_helper_force_discharging
+                        - input_boolean.alphaess_helper_dispatch
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_power
+                    data:
+                      value: 0
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_duration
+                    data:
+                      value: 0
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ trigger.id == 'status' or
+                          (states('input_number.alphaess_helper_discharging_cutoff_soc')
+                          | float(4) <= 4) }}
+                    then:
+                      - delay:
+                          milliseconds: 500
+                      - action: input_number.set_value
+                        target:
+                          entity_id: input_number.alphaess_helper_discharging_cutoff_soc
+                        data:
+                          value: >-
+                            {{ states('sensor.alphaess_soc_battery') | float(4)
+                            }}
+              - conditions:
+                  - condition: state
+                    entity_id: predbat.status
+                    state:
+                      - Demand
+                      - Demand (Holiday)
+                      - Freeze exporting
+                      - No Charge
+                      - Idle
+                sequence:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id:
+                        - input_boolean.alphaess_helper_excess_export
+                        - input_boolean.alphaess_helper_force_charging
+                        - input_boolean.alphaess_helper_force_discharging
+                        - input_boolean.alphaess_helper_dispatch
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_power
+                    data:
+                      value: 0
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_dispatch_duration
+                    data:
+                      value: 0
+                  - delay:
+                      milliseconds: 500
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.alphaess_helper_discharging_cutoff_soc
+                    data:
+                      value: 4
+            default:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id:
+                    - input_boolean.alphaess_helper_excess_export
+                    - input_boolean.alphaess_helper_force_charging
+                    - input_boolean.alphaess_helper_force_discharging
+                    - input_boolean.alphaess_helper_dispatch
+              - delay:
+                  milliseconds: 500
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.alphaess_helper_dispatch_power
+                data:
+                  value: 0
+              - delay:
+                  milliseconds: 500
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.alphaess_helper_dispatch_duration
+                data:
+                  value: 0
+mode: queued
+max: 10
