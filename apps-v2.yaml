@@ -1,0 +1,110 @@
+pred_bat:
+  module: predbat
+  class: PredBat
+
+  prefix: predbat
+  timezone: Europe/Amsterdam
+  currency_symbols:
+  - '€'
+  - 'c'
+  expert_mode: true
+  threads: auto
+  template: false
+
+  # --- OMVORMER TYPE & BEDIENING ---
+  read_only: false
+
+# Inverter settings
+  inverter_type: "AlphaESS_Modbus"
+  inverter:
+    has_ge_inverter_mode: false
+    has_discharge_enable_time: true
+    has_charge_schedule: true
+    has_discharge_schedule: true
+
+  #batterij instellingen
+  num_batteries: 1
+  battery_capacity: 18.6
+  battery_rate_max: 10000
+  inverter_limit_charge:
+  - 10000
+  inverter_limit_discharge:
+  - 10000
+  inverter_limit_charge_dc: 10500
+  battery_loss: "input_number.predbat_battery_loss"
+  soc_percent: "sensor.predbat_alphaess_battery_soc"
+  soc_max: 18.6
+  battery_charge_power_curve:
+    98: 1.0
+    99: 0.9
+    100: 0.5
+  battery_discharge_power_curve:
+    0: 0.5
+    1: 1.0
+    100: 1.0
+
+  # --- ACTUELE METINGEN ---
+  battery_power:
+  - "sensor.predbat_alphaess_battery_power"
+  battery_power_invert:
+  - false
+  grid_power:
+  - "sensor.p1_meter_grid_power_filtered"
+  grid_power_invert:
+  - true
+  pv_power:
+  - "sensor.predbat_alphaess_pv_power"
+  load_power:
+  - "sensor.predbat_alphaess_house_load"
+
+  # --- DAGTOTALEN ---
+  load_today:
+  - "sensor.predbat_alphaess_house_load_today"
+  pv_today:
+  - "sensor.predbat_alphaess_energy_from_pv_today"
+  import_today:
+  - "sensor.predbat_alphaess_import_today"
+  export_today:
+  - "sensor.predbat_alphaess_export_today"
+
+  # Activeer de sturing
+  charge_control: "automatic"
+  discharge_control: "automatic"
+
+  # --- LAAD- EN ONTLAADVENSTERS (Vereist voor GE-mode) ---
+  charge_start_time: "input_datetime.alphaess_helper_charging_period_1_start"
+  charge_end_time: "input_datetime.alphaess_helper_charging_period_1_stop"
+  discharge_start_time: "input_datetime.alphaess_helper_discharging_period_1_start"
+  discharge_end_time: "input_datetime.alphaess_helper_discharging_period_1_stop"
+
+  # --- MODBUS HELPERS / CONTROL ENTITEITEN ---
+  charge_enable: "input_boolean.alphaess_helper_force_charging"
+  discharge_enable: "input_boolean.alphaess_helper_force_discharging"
+  charge_rate: "input_number.predbat_charge_rate"
+  discharge_rate: "input_number.predbat_discharge_rate"
+  scheduled_charge_enable: "input_boolean.predbat_charge_enable"
+  scheduled_discharge_enable: "input_boolean.predbat_discharge_enable"
+  reserve: "input_number.predbat_reserve_soc"
+  charge_limit: "input_number.predbat_charge_limit"
+
+  # --- Auto Configuratie (Volkswagen Tayron PHEV) ---
+  num_cars: 1
+  car_charging_battery_size: [19.0]
+  car_charging_energy: sensor.parkeerplaats_thuislaadpunt_energie # Let op: moet een totaal-teller zijn, geen dagteller!
+  car_charging_hold: true
+  car_charging_from_battery: false
+  car_charging_power: sensor.parkeerplaats_thuislaadpunt_zaptec_laadvermogen_kw # current power drawn by car
+  # --- SOLCAST ZONNEVOORSPELLING ---
+  pv_forecast_today: "sensor.solcast_pv_forecast_voorspelling_vandaag"
+  pv_forecast_tomorrow: "sensor.solcast_pv_forecast_voorspelling_morgen"
+
+  #nordpool import en export tarieven
+  metric_octopus_import: sensor.predbat_import_rates
+  metric_octopus_export: sensor.predbat_export_rates
+  metric_standing_charge: 0
+
+  # --- Prijzen & Toeslagen ---
+  plan_interval_minutes: 60 # prijsinterval Engie is per uur
+  solar_interval_minutes: 60 # deze staat normaal op 30 min maar conflicteert met plan interval
+#  max_days: 3
+#  load_days_override: 3
