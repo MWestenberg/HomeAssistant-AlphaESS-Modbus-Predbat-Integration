@@ -1,7 +1,7 @@
 alias: AlphaESS - Predbat Koppeling
 description: >-
-  Stuurt AlphaESS Modbus helpers aan voor Charging, Exporting en Freeze
-  charging. Begrenst terugleveren bij negatieve exportprijzen.
+  AlphaESS Modbus helpers to control Charging, Exporting and Freeze
+  charging. Limited by Export pricing when price dips below zero.
 triggers:
   - trigger: state
     entity_id: predbat.status
